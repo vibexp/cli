@@ -1,4 +1,4 @@
-# VibeXP CLI (`vibexp`)
+# AGENTS.md — VibeXP CLI (`vibexp`)
 
 Cross-platform Go CLI for the VibeXP platform (open-source, self-hosted deployments).
 Scripting-first, gh/gcloud-grade UX. This file front-loads the full design context —
@@ -69,7 +69,7 @@ anything; go to the code for detail, not to issue bodies.
 - **Updates:** cached (24h) GitHub Releases check → one stderr notice; explicit
   `vibexp update` self-replaces (checksum-verified); brew/`go install` provenance refuses
   self-update and prints the right command. `VIBEXP_NO_UPDATE_CHECK=1` and `CI` suppress.
-- **Stack:** Go 1.24, cobra, koanf, gojq, goreleaser. `CGO_ENABLED=0` (keeps `go install`
+- **Stack:** Go 1.26, cobra, koanf, gojq, goreleaser. `CGO_ENABLED=0` (keeps `go install`
   clean). No telemetry. Targets: linux/darwin/windows × amd64/arm64.
 - **Env vars:** `VIBEXP_API_KEY`, `VIBEXP_BASE_URL`, `VIBEXP_CONTEXT`, `VIBEXP_TEAM`,
   `VIBEXP_PROJECT`, `VIBEXP_FORMAT`, `VIBEXP_OAUTH_SCOPE`, `VIBEXP_NO_UPDATE_CHECK`.
@@ -132,6 +132,25 @@ e2e/                      //go:build e2e — drives the built binary against sta
 - Table fixtures/test data are always fabricated — never captured from a real deployment.
 - New resource commands follow `docs/adding-commands.md`: endpoint + columns only;
   everything else comes from `internal/cli/resource` + `internal/api`.
+
+## Git hooks
+
+Install pre-commit and pre-push hooks once after cloning:
+
+```bash
+make hooks-install   # runs: pre-commit install --install-hooks
+```
+
+- **Commit stage (`pre-commit`)**: merge/case conflict checks, large-file guard,
+  private-key detection, YAML syntax check, `actionlint`, `.env` file block,
+  `gofmt` check, and direct-commit guard on `main`.
+- **Push stage (`pre-push`)**: `make lint` (`golangci-lint`, CI uses `v2.12.2`),
+  `make test`, `CGO_ENABLED=0 go build ./cmd/vibexp`, and `goreleaser check` (when
+  `.goreleaser.yaml` changes).
+- **Manual stage (`manual`)**: `make e2e` (`pre-commit run --hook-stage manual e2e`).
+
+Keep `.pre-commit-config.yaml` in sync with `.github/workflows/ci.yml` and
+`.github/workflows/release.yml`.
 
 ## Staging verification (required for every issue)
 

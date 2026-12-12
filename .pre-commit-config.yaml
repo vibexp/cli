@@ -1,0 +1,72 @@
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+minimum_pre_commit_version: "3.2.0"
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
+      - id: check-yaml
+      - id: no-commit-to-branch
+        args: ["--branch", "main"]
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: local
+    hooks:
+      - id: forbid-env-files
+        name: forbid committing .env files
+        entry: Do not commit .env files (use .env.example for templates)
+        language: fail
+        files: '(^|/)\.env(\.(?!example$)[^/]+)?$'
+
+      - id: gofmt-check
+        name: gofmt (check)
+        entry: "bash -c 'unformatted=$(gofmt -l \"$@\"); if [ -n \"$unformatted\" ]; then echo \"Unformatted Go files:\"; echo \"$unformatted\"; exit 1; fi' --"
+        language: system
+        types: [go]
+
+      # Push-stage hooks mirroring .github/workflows/ci.yml and release.yml
+      - id: golangci-lint
+        name: golangci-lint (CI uses v2.12.2)
+        entry: make lint
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: go-test
+        name: unit tests (make test)
+        entry: make test
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: go-build
+        name: go build ./cmd/vibexp
+        entry: "bash -c 'CGO_ENABLED=0 go build ./cmd/vibexp'"
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: goreleaser-check
+        name: goreleaser check
+        entry: goreleaser check
+        language: system
+        files: ^\.goreleaser\.yaml$
+        pass_filenames: false
+        stages: [pre-push]
+
+      # Heavy check: run explicitly with `pre-commit run --hook-stage manual e2e`
+      - id: e2e
+        name: e2e suite (ephemeral Docker stack / staging)
+        entry: make e2e
+        language: system
+        pass_filenames: false
+        stages: [manual]
