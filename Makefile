@@ -16,7 +16,7 @@ LDFLAGS     := -s -w \
 	-X $(VERSION_PKG).Date=$(DATE) \
 	-X $(VERSION_PKG).InstallSource=$(INSTALL_SOURCE)
 
-.PHONY: all build install test lint fmt tidy clean e2e e2e-stack-up e2e-stack-down
+.PHONY: all build install test lint fmt tidy clean e2e e2e-stack-up e2e-stack-down hooks-install
 
 E2E_COMPOSE := docker compose -f e2e/docker-compose.yml
 
@@ -60,3 +60,6 @@ e2e-stack-up:
 
 e2e-stack-down:
 	$(E2E_COMPOSE) down -v
+
+hooks-install:
+	pre-commit install --install-hooks
