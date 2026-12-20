@@ -40,6 +40,8 @@ func slugServer(t *testing.T, cap *slugCapture) *httptest.Server {
 			_, _ = w.Write([]byte(`{"id":"` + webAppProjID + `","slug":"web-app"}`))
 		case "/api/v1/" + acmeTeamID + "/prompts/greet":
 			_, _ = w.Write([]byte(`{"id":"pr-1","slug":"greet","title":"Greet","body":"hi"}`))
+		case "/api/v1/" + acmeTeamID + "/projects":
+			_, _ = w.Write([]byte(`{"id":"` + webAppProjID + `","slug":"web-app","name":"Web App"}`))
 		case "/api/v1/" + acmeTeamID + "/scoped":
 			_, _ = w.Write([]byte(`{"ok":true}`))
 		case "/api/v1/" + acmeTeamID + "/memories":

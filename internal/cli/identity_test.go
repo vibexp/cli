@@ -203,3 +203,32 @@ func TestNoContextNoBaseURLNamesEnv(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectCreateTeamSlugResolvesToUUIDPath(t *testing.T) {
+	var cap slugCapture
+	srv := slugServer(t, &cap)
+	defer srv.Close()
+	cfg, cs := apiFixture(t, srv.URL, "")
+
+	out, errOut, code := runAuth(t, cfg, cs, nil, "", "--team", "acme", "--jq", ".id", "project", "create", "web-app", "--name", "Web App")
+	if code != 0 {
+		t.Fatalf("project create --team <slug> exit = %d, stderr=%q", code, errOut)
+	}
+	if got := strings.Trim(strings.TrimSpace(out), `"`); got != webAppProjID {
+		t.Errorf("--jq .id = %q, want %q", out, webAppProjID)
+	}
+	want := []string{"/api/v1/teams", "/api/v1/" + acmeTeamID + "/projects"}
+	if strings.Join(cap.paths, " ") != strings.Join(want, " ") {
+		t.Errorf("paths = %v, want %v", cap.paths, want)
+	}
+}
+
+func TestProjectCreateMissingSlugIsUsageError(t *testing.T) {
+	srv := identityServer(t, nil)
+	defer srv.Close()
+	cfg, cs := apiFixture(t, srv.URL, testTeamID)
+
+	if _, errOut, code := runAuth(t, cfg, cs, nil, "", "project", "create", "--name", "My App"); code != exitcode.UsageErr {
+		t.Fatalf("missing slug exit = %d, want 2 (stderr=%q)", code, errOut)
+	}
+}
