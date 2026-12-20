@@ -133,7 +133,7 @@ func TestCreateOutputFormats(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("--jq exit = %d, err = %v", code, err)
 	}
-	if got := strings.Trim(strings.TrimSpace(out), `"`); got != createdID {
+	if strings.Trim(strings.TrimSpace(out), `"`) != createdID {
 		t.Errorf("--jq .id = %q, want %q", out, createdID)
 	}
 

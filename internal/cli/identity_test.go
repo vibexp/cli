@@ -205,8 +205,8 @@ func TestNoContextNoBaseURLNamesEnv(t *testing.T) {
 }
 
 func TestProjectCreateTeamSlugResolvesToUUIDPath(t *testing.T) {
-	var cap slugCapture
-	srv := slugServer(t, &cap)
+	var seen slugCapture
+	srv := slugServer(t, &seen)
 	defer srv.Close()
 	cfg, cs := apiFixture(t, srv.URL, "")
 
@@ -214,12 +214,12 @@ func TestProjectCreateTeamSlugResolvesToUUIDPath(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("project create --team <slug> exit = %d, stderr=%q", code, errOut)
 	}
-	if got := strings.Trim(strings.TrimSpace(out), `"`); got != webAppProjID {
+	if strings.Trim(strings.TrimSpace(out), `"`) != webAppProjID {
 		t.Errorf("--jq .id = %q, want %q", out, webAppProjID)
 	}
 	want := []string{"/api/v1/teams", "/api/v1/" + acmeTeamID + "/projects"}
-	if strings.Join(cap.paths, " ") != strings.Join(want, " ") {
-		t.Errorf("paths = %v, want %v", cap.paths, want)
+	if strings.Join(seen.paths, " ") != strings.Join(want, " ") {
+		t.Errorf("paths = %v, want %v", seen.paths, want)
 	}
 }
 
