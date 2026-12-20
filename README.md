@@ -190,6 +190,16 @@ pagination flags `--limit` / `--page` / `--offset` (`team list` has no
 `--offset`: its endpoint takes only a page and a page size). Adding a new resource
 command is mechanical — see [docs/adding-commands.md](docs/adding-commands.md).
 
+Team owners and admins can create a project in the resolved team. Pass the git
+URL as `https://host/owner/repo` without `.git`, since the platform compares git
+URLs as exact strings:
+
+```bash
+vibexp project create my-app --team acme --name "My App" \
+  --description "Customer web app" --git-url https://github.com/acme/my-app
+vibexp project create my-app --name "My App" --jq .id   # just the new project's id
+```
+
 ### Pagination
 
 A `list` returns **one page**. The server caps `--limit` at 100 per page (and
