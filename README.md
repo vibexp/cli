@@ -542,18 +542,19 @@ origin is `human` or `ai`; status is `suggested` or `confirmed`.
 ### Statuses
 
 The values `--status` accepts on `create`/`update` come from the team's status
-catalog (platform v0.15.0+): the built-in system statuses plus the team's own
-custom ones, per resource type. `--type` is singular here — `prompt`,
-`artifact`, `blueprint` or `memory`.
+catalog (platform v0.15.0+), per resource type: the built-in system statuses, the
+ones the team inherits from its organization (platform v0.23.0+) and the team's
+own. `--type` is singular here — `prompt`, `artifact`, `blueprint` or `memory`.
 
 ```bash
-vibexp status list --type artifact                    # system first, then custom; USAGE = resources using it
+vibexp status list --type artifact                    # SOURCE = system, organization or team; USAGE = resources using it
 vibexp status create --type artifact --slug in-review --name "In review"   # owner/admin
 vibexp status rename in-review --type artifact --name "Under review"       # or pass the status id
 vibexp status delete in-review --type artifact --yes  # its resources move to the default status
 ```
 
-A slug is immutable, and system statuses cannot be renamed or deleted. Deleting
+A slug is immutable, and system statuses cannot be renamed or deleted. A status
+of the organization can only be changed by an organization admin. Deleting
 a custom status moves every resource carrying it to `draft` (prompts) or
 `active` (everything else) and says how many moved; a locked resource carrying
 it blocks the delete.

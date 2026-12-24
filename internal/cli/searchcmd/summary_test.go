@@ -232,6 +232,9 @@ func TestSummaryErrors(t *testing.T) {
 			if !strings.Contains(first, c.hint) {
 				t.Errorf("first stderr line %q should contain %q", first, c.hint)
 			}
+			if strings.Contains(first, "team admin") && !strings.Contains(first, "organization admin") {
+				t.Errorf("first stderr line %q should name an organization admin too", first)
+			}
 			if !strings.Contains(stderr, "req-fabricated-1") {
 				t.Errorf("stderr should keep the request_id: %q", stderr)
 			}
