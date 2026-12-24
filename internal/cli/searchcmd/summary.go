@@ -26,11 +26,11 @@ const summaryTimeout = 90 * time.Second
 // summaryHints prepend an actionable line to the platform's documented AI
 // Summary failures. Unknown codes keep the server's own detail.
 var summaryHints = map[string]string{
-	"AI_SUMMARY_DISABLED":             "AI summaries are disabled for this team; a team admin can enable them in team settings",
-	"AI_SUMMARY_NO_PROVIDER":          "no model provider is configured for this team's AI summaries; a team admin can choose one in team settings",
+	"AI_SUMMARY_DISABLED":             "AI summaries are disabled for this team; a team admin can enable them in team settings, or an organization admin if the organization manages them",
+	"AI_SUMMARY_NO_PROVIDER":          "no model provider is configured for this team's AI summaries; a team admin can choose one in team settings, or an organization admin for the whole organization",
 	"AI_SUMMARY_NO_RESULTS":           "the search found nothing to summarize; try a broader query, or drop --type/--project",
-	"AI_SUMMARY_PROVIDER_UNREACHABLE": "the team's model provider could not be reached; try again later, or ask a team admin to check the provider",
-	"AI_SUMMARY_UNAUTHORIZED":         "the team's model provider rejected its credentials; a team admin should check the provider's API key",
+	"AI_SUMMARY_PROVIDER_UNREACHABLE": "the model provider could not be reached; try again later, or ask a team admin to check it (an organization admin if it is the organization's)",
+	"AI_SUMMARY_UNAUTHORIZED":         "the model provider rejected its credentials; a team admin should check its API key (an organization admin if it is the organization's)",
 	"AI_SUMMARY_MODEL_ERROR":          "the model failed to produce a summary; try again, or rephrase the query",
 	"AI_SUMMARY_TIMEOUT":              "the model provider timed out; try again, or narrow the query with --type/--project",
 }

@@ -21,16 +21,19 @@ import (
 	"github.com/vibexp/cli/internal/exitcode"
 )
 
-// Fabricated ids: the team behind the "acme" slug, and one custom status.
+// Fabricated ids: the team behind the "acme" slug, one custom status of the team
+// and one of its organization.
 const (
-	teamID   = "5d6e7f80-9a1b-4c2d-8e3f-405162738495"
-	statusID = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+	teamID      = "5d6e7f80-9a1b-4c2d-8e3f-405162738495"
+	statusID    = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+	orgStatusID = "7b8c9d0e-1f2a-4b3c-8d4e-5f6071829304"
 )
 
 const listBody = `{"statuses":[` +
-	`{"resource_type":"artifact","slug":"active","name":"Active","is_system":true,"is_live":true,"usage_count":4},` +
-	`{"resource_type":"artifact","slug":"draft","name":"Draft","is_system":true,"is_live":false,"usage_count":1},` +
-	`{"id":"` + statusID + `","resource_type":"artifact","slug":"in-review","name":"In review","is_system":false,"is_live":true,"usage_count":2}]}`
+	`{"resource_type":"artifact","slug":"active","name":"Active","is_system":true,"source":"system","is_live":true,"usage_count":4},` +
+	`{"resource_type":"artifact","slug":"draft","name":"Draft","is_system":true,"source":"system","is_live":false,"usage_count":1},` +
+	`{"id":"` + orgStatusID + `","resource_type":"artifact","slug":"approved","name":"Approved","is_system":false,"source":"organization","is_live":true,"usage_count":3},` +
+	`{"id":"` + statusID + `","resource_type":"artifact","slug":"in-review","name":"In review","is_system":false,"source":"team","is_live":true,"usage_count":2}]}`
 
 type request struct{ method, path, query, body string }
 
@@ -39,12 +42,13 @@ type request struct{ method, path, query, body string }
 type fakeServer struct {
 	*httptest.Server
 	seen  []request
+	list  string // the GET body, listBody unless a test sets it
 	reply func(w http.ResponseWriter, r *http.Request)
 }
 
 func newServer(t *testing.T) *fakeServer {
 	t.Helper()
-	f := &fakeServer{}
+	f := &fakeServer{list: listBody}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api/v1/teams" {
@@ -57,12 +61,12 @@ func newServer(t *testing.T) *fakeServer {
 		case r.Method != http.MethodGet && f.reply != nil:
 			f.reply(w, r)
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/"+teamID+"/statuses":
-			_, _ = w.Write([]byte(listBody))
+			_, _ = w.Write([]byte(f.list))
 		case r.Method == http.MethodPost:
 			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(`{"id":"` + statusID + `","resource_type":"artifact","slug":"in-review","name":"In review","is_system":false,"is_live":true,"usage_count":0}`))
+			_, _ = w.Write([]byte(`{"id":"` + statusID + `","resource_type":"artifact","slug":"in-review","name":"In review","is_system":false,"source":"team","is_live":true,"usage_count":0}`))
 		case r.Method == http.MethodPatch:
-			_, _ = w.Write([]byte(`{"id":"` + statusID + `","resource_type":"artifact","slug":"in-review","name":"Under review","is_system":false,"is_live":true,"usage_count":2}`))
+			_, _ = w.Write([]byte(`{"id":"` + statusID + `","resource_type":"artifact","slug":"in-review","name":"Under review","is_system":false,"source":"team","is_live":true,"usage_count":2}`))
 		case r.Method == http.MethodDelete:
 			_, _ = w.Write([]byte(`{"reassigned_count":2,"reassigned_to":"active"}`))
 		default:
@@ -123,9 +127,10 @@ func TestListQueriesTypeAndKeepsServerOrder(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	want := []string{
-		"active\tActive\ttrue\ttrue\t4\t",
-		"draft\tDraft\ttrue\tfalse\t1\t",
-		"in-review\tIn review\tfalse\ttrue\t2\t" + statusID,
+		"active\tActive\ttrue\ttrue\t4\t\tsystem",
+		"draft\tDraft\ttrue\tfalse\t1\t\tsystem",
+		"approved\tApproved\tfalse\ttrue\t3\t" + orgStatusID + "\torganization",
+		"in-review\tIn review\tfalse\ttrue\t2\t" + statusID + "\tteam",
 	}
 	if len(lines) != len(want) { // piped: headerless TSV in column order
 		t.Fatalf("rows = %q", out)
@@ -134,6 +139,20 @@ func TestListQueriesTypeAndKeepsServerOrder(t *testing.T) {
 		if lines[i] != w {
 			t.Errorf("row %d = %q, want %q", i, lines[i], w)
 		}
+	}
+}
+
+// A platform before v0.23.0 sends no source: the cell is empty and the other
+// columns stay where they are.
+func TestListWithoutSourceKeepsTheColumns(t *testing.T) {
+	srv := newServer(t)
+	srv.list = `{"statuses":[{"resource_type":"artifact","slug":"active","name":"Active","is_system":true,"is_live":true,"usage_count":4}]}`
+	out, errOut, code := run(t, srv, "", "list", "--type", "artifact")
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr = %q", code, errOut)
+	}
+	if want := "active\tActive\ttrue\ttrue\t4\t\t\n"; out != want {
+		t.Errorf("row = %q, want %q", out, want)
 	}
 }
 
@@ -191,7 +210,7 @@ func TestCreateSendsExactlyTheThreeFields(t *testing.T) {
 	if len(body) != 3 || body["resource_type"] != "artifact" || body["slug"] != "in-review" || body["name"] != "In review" {
 		t.Errorf("body = %s", srv.seen[0].body)
 	}
-	if !strings.Contains(out, "in-review\tIn review\tfalse\ttrue\t0\t"+statusID) {
+	if !strings.Contains(out, "in-review\tIn review\tfalse\ttrue\t0\t"+statusID+"\tteam") {
 		t.Errorf("output = %q", out)
 	}
 }
@@ -248,13 +267,15 @@ func TestRenameByIDNeedsNoLookup(t *testing.T) {
 	}
 }
 
-func TestRenameRejections(t *testing.T) {
+func TestRenameAndDeleteRejections(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
 		want string
 		gets int
 	}{
 		{[]string{"rename", "active", "--type", "artifact", "--name", "X"}, "system statuses cannot be renamed or deleted", 1},
+		{[]string{"rename", "approved", "--type", "artifact", "--name", "X"}, "only an organization admin can rename or delete it", 1},
+		{[]string{"delete", "approved", "--type", "artifact", "--yes"}, "only an organization admin can rename or delete it", 1},
 		{[]string{"rename", "gone", "--type", "artifact", "--name", "X"}, `no custom artifact status with slug "gone"`, 1},
 		{[]string{"rename", "in-review", "--name", "X"}, "--type is needed", 0},
 		{[]string{"rename", "in-review", "--type", "artifact"}, "--name is required", 0},

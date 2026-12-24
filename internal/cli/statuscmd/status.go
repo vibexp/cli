@@ -1,8 +1,8 @@
 // Package statuscmd implements `vibexp status list|create|rename|delete` — the
 // team's status catalog per resource type (platform v0.15.0, epic #1263). It is
 // what tells a caller which values the --status flags on the resource
-// create/update commands accept: the built-in system statuses plus the team's
-// own custom ones.
+// create/update commands accept: the built-in system statuses, the ones the
+// team inherits from its organization (v0.23.0) and the team's own.
 package statuscmd
 
 import (
@@ -33,6 +33,9 @@ var columns = []output.Column{
 	{Header: "LIVE", Path: ".is_live"},
 	{Header: "USAGE", Path: ".usage_count"},
 	{Header: "ID", Path: ".id"},
+	// Last, so the other columns keep their place in piped output. Empty on a
+	// platform before v0.23.0, which does not send it.
+	{Header: "SOURCE", Path: ".source"},
 }
 
 var listSpec = output.TableSpec{Rows: ".statuses[]?", Columns: columns}
@@ -44,8 +47,9 @@ func New(resolve resource.CredResolver, getenv config.Getenv) *cobra.Command {
 		Use:   "status",
 		Short: "List and manage the team's statuses per resource type (platform v0.15.0+)",
 		Long: "List the statuses a team accepts for a resource type — the built-in system\n" +
-			"statuses plus the team's custom ones — and manage the custom ones. These are\n" +
-			"the values the --status flag of the create/update commands takes.\n\n" +
+			"statuses, those of its organization and the team's own — and manage the\n" +
+			"team's own. These are the values the --status flag of the create/update\n" +
+			"commands takes.\n\n" +
 			"--type is singular: prompt, artifact, blueprint or memory. Creating,\n" +
 			"renaming and deleting need a team owner or admin. Needs platform v0.15.0+.",
 	}
@@ -64,8 +68,10 @@ func newList(resolve resource.CredResolver, getenv config.Getenv) *cobra.Command
 		Use:   "list",
 		Short: "List the statuses of a resource type",
 		Long: "List every status the team may give a resource of --type: the system\n" +
-			"statuses first, then the team's custom ones, each with how many resources\n" +
-			"use it. --format=json returns the raw {\"statuses\":[...]} body.",
+			"statuses first, then the custom ones, each with how many resources use it.\n" +
+			"SOURCE says who owns a status: system, organization or team; it is empty on\n" +
+			"platforms before v0.23.0. --format=json returns the raw\n" +
+			"{\"statuses\":[...]} body.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !resourceTypes[typ] {
@@ -127,7 +133,8 @@ func newRename(resolve resource.CredResolver, getenv config.Getenv) *cobra.Comma
 		Short: "Rename a custom status",
 		Long: "Change the display name of a custom status. Its slug never changes. A\n" +
 			"slug argument needs --type (a slug is unique per resource type); an id\n" +
-			"does not. System statuses cannot be renamed.",
+			"does not. System statuses cannot be renamed, and a team cannot rename a\n" +
+			"status of its organization: an organization admin does that.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if typ != "" && !resourceTypes[typ] {
@@ -165,7 +172,8 @@ func newDelete(resolve resource.CredResolver, getenv config.Getenv) *cobra.Comma
 		Long: "Delete a custom status. Every resource carrying it moves to the type's\n" +
 			"default status: draft for prompts, active for everything else. A locked\n" +
 			"resource carrying it blocks the delete. A slug argument needs --type; an\n" +
-			"id does not. System statuses cannot be deleted.",
+			"id does not. System statuses cannot be deleted, and a team cannot delete a\n" +
+			"status of its organization: an organization admin does that.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if typ != "" && !resourceTypes[typ] {
@@ -262,8 +270,9 @@ func fetchList(ctx context.Context, rt *config.Runtime, client *api.RawClient, t
 
 // resolveID turns a rename/delete argument into a custom status id. A UUID is
 // used as-is (its label for messages is the UUID itself). Anything else is a
-// slug, looked up in the --type catalog: a system status, or no match, is a
-// usage error, since only custom statuses can be renamed or deleted.
+// slug, looked up in the --type catalog: a system status, one of the
+// organization, or no match, is a usage error, since a team can only rename or
+// delete its own statuses.
 func resolveID(ctx context.Context, rt *config.Runtime, client *api.RawClient, typ, ref string) (id, label string, err error) {
 	if api.IsUUID(ref) {
 		return ref, ref, nil
@@ -280,6 +289,7 @@ func resolveID(ctx context.Context, rt *config.Runtime, client *api.RawClient, t
 			ID       string `json:"id"`
 			Slug     string `json:"slug"`
 			IsSystem bool   `json:"is_system"`
+			Source   string `json:"source"`
 		} `json:"statuses"`
 	}
 	if err := json.Unmarshal(body, &list); err != nil {
@@ -291,6 +301,9 @@ func resolveID(ctx context.Context, rt *config.Runtime, client *api.RawClient, t
 		}
 		if s.IsSystem {
 			return "", "", exitcode.Usage("%s is a system status; system statuses cannot be renamed or deleted", ref)
+		}
+		if s.Source == "organization" {
+			return "", "", exitcode.Usage("%s belongs to the team's organization; only an organization admin can rename or delete it", ref)
 		}
 		return s.ID, s.Slug, nil
 	}
