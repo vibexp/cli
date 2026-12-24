@@ -200,6 +200,18 @@ vibexp project create my-app --team acme --name "My App" \
 vibexp project create my-app --name "My App" --jq .id   # just the new project's id
 ```
 
+Organization owners and admins can create teams (platform v0.22.0+), and a team
+is staffed from the organization's members by user id — `owner` is not a role
+you can add, and people outside the organization are invited to it in the web
+UI first (team invitations are deprecated). `team list` shows each team's
+organization in its last column, `ORG`.
+
+```bash
+vibexp team create --name Platform --description "Core platform group"
+vibexp team create --name Platform --organization <org-uuid> --jq .id  # needed if you are in several organizations
+vibexp team member add <user-uuid> <user-uuid> --role member --team platform
+```
+
 ### Pagination
 
 A `list` returns **one page**. The server caps `--limit` at 100 per page (and

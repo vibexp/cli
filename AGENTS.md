@@ -41,7 +41,10 @@ anything; go to the code for detail, not to issue bodies.
   is singular, unlike `metadata`'s plural), relations (`vibexp relations` — note the
   plural, the only one),
   whoami/teams (`team list` plus `team audit`, the v0.12.0 cross-team settings-copy
-  trail)/projects (`project list|create`; `create` is team-scoped and never reads
+  trail, plus the v0.22.0 organization-era `team create` — not team-scoped, a 403
+  narrated as the org-admin requirement — and `team member add`, the one
+  team-scoped path shaped `/api/v1/teams/{id}/…`; team invitation endpoints are
+  deprecated and guarded against)/projects (`project list|create`; `create` is team-scoped and never reads
   a context project) — plus `vibexp api <METHOD> <path>` raw passthrough for
   everything else. `vibexp --help` is the authoritative surface.
 - **Contexts:** multi-context (kubectl-style) in `~/.vibexp/config.yaml`; credentials

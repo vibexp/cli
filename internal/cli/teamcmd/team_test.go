@@ -2,6 +2,7 @@ package teamcmd
 
 import (
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -52,6 +53,43 @@ func TestNewExposesListAndAudit(t *testing.T) {
 	// older deployment answers with a 404 that reads like a CLI bug.
 	if short := sub(t, cmd, "audit").Short; !strings.Contains(short, "v0.12.0") {
 		t.Errorf("audit Short should name the platform requirement: %q", short)
+	}
+}
+
+func TestNewExposesCreateAndMemberAdd(t *testing.T) {
+	cmd := New(nil, nil)
+	create := sub(t, cmd, "create")
+	add := sub(t, sub(t, cmd, "member"), "add <user-id>...")
+	for name, c := range map[string]*cobra.Command{"create": create, "member add": add} {
+		// Both need platform v0.22.0+; older deployments answer 403/404.
+		if !strings.Contains(c.Short, "v0.22.0") {
+			t.Errorf("%s Short should name the platform requirement: %q", name, c.Short)
+		}
+	}
+	for _, f := range []string{"name", "description", "organization", "owner"} {
+		if create.Flags().Lookup(f) == nil {
+			t.Errorf("team create does not bind --%s", f)
+		}
+	}
+	if add.Flags().Lookup("role") == nil {
+		t.Error("team member add does not bind --role")
+	}
+}
+
+func TestListShowsOrgColumnLast(t *testing.T) {
+	var seen []request
+	srv := fakeServer(t, http.StatusOK, `{"teams":[{"id":"`+teamID+`","organization_id":"`+orgID+`","slug":"platform",`+
+		`"name":"Platform","member_count":3,"permissions":["member.add"]}],"page":1,"page_size":20,"total_count":1}`, &seen)
+	out, code, err := runTeam(t, srv, config.Runtime{Format: "table"}, "list")
+	if code != 0 {
+		t.Fatalf("exit = %d, err = %v", code, err)
+	}
+	header := strings.Fields(strings.SplitN(out, "\n", 2)[0])
+	if len(header) == 0 || header[len(header)-1] != "ORG" {
+		t.Errorf("header = %v, want ORG as the last column", header)
+	}
+	if !strings.Contains(out, orgID) {
+		t.Errorf("table output missing the organization id: %q", out)
 	}
 }
 

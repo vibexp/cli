@@ -1,4 +1,5 @@
-// Package teamcmd implements `vibexp team` (`team list`, `team audit`).
+// Package teamcmd implements `vibexp team` (`team list`, `team audit`,
+// `team create`, `team member add`).
 package teamcmd
 
 import (
@@ -14,10 +15,12 @@ import (
 func New(resolve resource.CredResolver, getenv config.Getenv) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "team",
-		Short: "Discover teams you belong to",
+		Short: "Discover, create and staff teams",
 	}
 	cmd.AddCommand(newList(resolve, getenv))
 	cmd.AddCommand(newAudit(resolve, getenv))
+	cmd.AddCommand(newCreate(resolve, getenv))
+	cmd.AddCommand(newMember(resolve, getenv))
 	return cmd
 }
 
@@ -37,6 +40,8 @@ func newList(resolve resource.CredResolver, getenv config.Getenv) *cobra.Command
 				{Header: "NAME", Path: ".name"},
 				{Header: "MEMBERS", Path: ".member_count"},
 				{Header: "PERMISSIONS", Path: ".permissions | join(\",\")"},
+				// Last, so existing TSV `cut -f` positions hold.
+				{Header: "ORG", Path: ".organization_id"},
 			},
 		},
 	})

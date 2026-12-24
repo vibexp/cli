@@ -152,6 +152,8 @@ func guardHandler(paths *[]string) http.HandlerFunc {
 			_, _ = w.Write([]byte(`{"teams":[{"id":"` + acmeTeamID + `","slug":"acme","name":"Acme"}],"total_count":1,"page":1,"page_size":100}`))
 		case r.URL.Path == "/api/v1/"+acmeTeamID+"/projects/web-app":
 			_, _ = w.Write([]byte(`{"id":"` + webAppProjID + `","slug":"web-app"}`))
+		case r.URL.Path == "/api/v1/teams/"+acmeTeamID+"/members":
+			_, _ = w.Write([]byte(`{"members":[]}`))
 		case strings.HasPrefix(r.URL.Path, "/api/v1/"+acmeTeamID+"/"):
 			_, _ = w.Write([]byte(`{"page":1,"per_page":50,"total_count":0,"total_pages":1}`))
 		default:
@@ -209,6 +211,25 @@ func TestTeamScopedCommandsResolveSlugs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestTeamMemberAddResolvesSlug covers the one team-scoped command whose path
+// is /api/v1/teams/{id}/… rather than /api/v1/{team}/….
+func TestTeamMemberAddResolvesSlug(t *testing.T) {
+	const userID = "0f1e2d3c-4b5a-4968-8776-655443322110"
+	var paths []string
+	srv := guardServer(t, &paths)
+	defer srv.Close()
+	cfg, cs := apiFixture(t, srv.URL, "")
+
+	argv := []string{"--format", "json", "--team", "acme", "team", "member", "add", userID, "--role", "member"}
+	if _, errOut, code := runAuth(t, cfg, cs, nil, "", argv...); code != 0 {
+		t.Fatalf("exit = %d, stderr=%q, requests=%v", code, errOut, paths)
+	}
+	want := []string{"/api/v1/teams", "/api/v1/teams/" + acmeTeamID + "/members"}
+	if strings.Join(paths, " ") != strings.Join(want, " ") {
+		t.Errorf("requests = %v, want %v", paths, want)
 	}
 }
 
