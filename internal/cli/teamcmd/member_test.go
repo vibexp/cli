@@ -67,7 +67,8 @@ func TestMemberAddUsageErrorsSendNoRequest(t *testing.T) {
 		{"owner role", config.Runtime{Team: teamID}, []string{userA, "--role", "owner"}, "member or admin"},
 		{"missing role", config.Runtime{Team: teamID}, []string{userA}, "--role"},
 		{"no users", config.Runtime{Team: teamID}, []string{"--role", "member"}, "user ids"},
-		{"blank user", config.Runtime{Team: teamID}, []string{" ", "--role", "member"}, "blank"},
+		{"blank user", config.Runtime{Team: teamID}, []string{" ", "--role", "member"}, "UUID"},
+		{"non-UUID user", config.Runtime{Team: teamID}, []string{"ada", "--role", "member"}, "UUID"},
 		{"too many users", config.Runtime{Team: teamID}, append(tooMany, "--role", "member"), "1-50"},
 		{"no team", config.Runtime{}, []string{userA, "--role", "member"}, "--team"},
 	}

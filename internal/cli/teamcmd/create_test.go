@@ -152,6 +152,8 @@ func TestCreateUsageErrorsSendNoRequest(t *testing.T) {
 		{"positional arg", []string{"Platform"}, "no arguments"},
 		{"bad organization", []string{"--name", "P", "--organization", "acme"}, "--organization"},
 		{"bad owner", []string{"--name", "P", "--owner", "jane"}, "--owner"},
+		// Both bad: --organization is always reported first.
+		{"both bad", []string{"--name", "P", "--organization", "acme", "--owner", "jane"}, "--organization"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -2,7 +2,6 @@ package teamcmd
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -70,15 +69,15 @@ func newMemberAdd(resolve resource.CredResolver, getenv config.Getenv) *cobra.Co
 	return cmd
 }
 
-// userIDArgs requires 1-50 non-blank user ids, failing as a usage error
-// (exit 2) — cobra's own arity errors exit 1.
+// userIDArgs requires 1-50 user UUIDs, failing as a usage error (exit 2) —
+// cobra's own arity errors exit 1.
 func userIDArgs(_ *cobra.Command, args []string) error {
 	if len(args) == 0 || len(args) > maxMembersPerAdd {
 		return exitcode.Usage("expected 1-%d user ids: vibexp team member add <user-id>... --role member|admin", maxMembersPerAdd)
 	}
 	for _, a := range args {
-		if strings.TrimSpace(a) == "" {
-			return exitcode.Usage("user ids must not be blank")
+		if !api.IsUUID(a) {
+			return exitcode.Usage("user ids must be UUIDs, got %q", a)
 		}
 	}
 	return nil

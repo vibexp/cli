@@ -11,6 +11,11 @@ import (
 // TestNoDeprecatedTeamInvitationEndpoints guards the move to organization
 // invitations (platform v0.22.0): no CLI code may build a
 // /teams/{id}/invitations path or call the deprecated generated operations.
+//
+// The "/invitations" ban is deliberately broad, because paths are built by
+// concatenation and a literal /teams/{id}/invitations never appears in source.
+// Narrow it to the team paths when organization invitation commands
+// (/api/v1/organizations/{id}/invitations) are added.
 func TestNoDeprecatedTeamInvitationEndpoints(t *testing.T) {
 	banned := []string{"/invitations", "SendTeamInvitations", "ListTeamInvitations", "RevokeTeamInvitation"}
 	root := filepath.Join("..") // internal/

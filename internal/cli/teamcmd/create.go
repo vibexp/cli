@@ -49,9 +49,9 @@ func newCreate(resolve resource.CredResolver, getenv config.Getenv) *cobra.Comma
 			if strings.TrimSpace(name) == "" {
 				return exitcode.Usage("team name is required: pass --name")
 			}
-			for flag, v := range map[string]string{"--organization": organization, "--owner": owner} {
-				if v != "" && !api.IsUUID(v) {
-					return exitcode.Usage("%s must be a UUID, got %q", flag, v)
+			for _, f := range [...]struct{ flag, v string }{{"--organization", organization}, {"--owner", owner}} {
+				if f.v != "" && !api.IsUUID(f.v) {
+					return exitcode.Usage("%s must be a UUID, got %q", f.flag, f.v)
 				}
 			}
 			ctx, rt, client, err := resource.RuntimeAndClient(cmd, resolve, getenv)
