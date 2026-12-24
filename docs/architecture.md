@@ -39,7 +39,7 @@ internal/cli/               cobra command tree
   relationcmd/              vibexp relations list|create|confirm|delete|seed — the
                             plural noun, added with platform v0.8.0 relations
   searchcmd/                vibexp search <query>
-  teamcmd/                  vibexp team list
+  teamcmd/                  vibexp team list|audit|create, team member add
   updatecmd/                vibexp update (self-replace)
   usercmd/                  vibexp whoami
   versioncmd/               vibexp version
