@@ -6,7 +6,7 @@ import (
 	"github.com/vibexp/cli/internal/exitcode"
 )
 
-func newLogout(resolve StoreResolver) *cobra.Command {
+func newLogout(resolve StoreResolver, resolveConfig ConfigResolver) *cobra.Command {
 	return &cobra.Command{
 		Use:   "logout",
 		Short: "Remove the active context's stored credentials",
@@ -32,6 +32,7 @@ func newLogout(resolve StoreResolver) *cobra.Command {
 				cmd.PrintErrf("No stored credentials for context %q.\n", contextName)
 				return nil
 			}
+			rememberOrganization(cmd, resolveConfig, contextName, "", "")
 			cmd.PrintErrf("Logged out of context %q.\n", contextName)
 			return nil
 		},

@@ -23,7 +23,7 @@ import (
 var preferredScopes = []string{"mcp"}
 
 // runBrowserLogin implements the default `auth login` (interactive OAuth 2.1).
-func runBrowserLogin(cmd *cobra.Command, resolve StoreResolver, getenv config.Getenv, scopeOverride []string) error {
+func runBrowserLogin(cmd *cobra.Command, resolve StoreResolver, resolveConfig ConfigResolver, getenv config.Getenv, scopeOverride []string) error {
 	ctx := cmd.Context()
 	rt, err := requireRuntime(ctx)
 	if err != nil {
@@ -112,7 +112,7 @@ func runBrowserLogin(cmd *cobra.Command, resolve StoreResolver, getenv config.Ge
 		return err
 	}
 
-	cmd.PrintErrf("Logged in to context %q as %s <%s> (browser).\n", contextName, user.Name, string(user.Email))
+	reportLogin(cmd, resolveConfig, rt, user, " (browser)")
 	return nil
 }
 

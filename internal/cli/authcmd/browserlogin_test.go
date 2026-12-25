@@ -161,6 +161,7 @@ func scriptedOpener(t *testing.T, as *loginAS, hc *http.Client) func(string) err
 type loginFixture struct {
 	cmd    *cobra.Command
 	store  *cred.Store
+	config *config.Store
 	out    *bytes.Buffer
 	errOut *bytes.Buffer
 	as     *loginAS
@@ -182,6 +183,7 @@ func newLoginFixtureAS(t *testing.T, as *loginAS) *loginFixture {
 	f := &loginFixture{
 		as:     as,
 		store:  &cred.Store{Path: filepath.Join(t.TempDir(), "credentials.json")},
+		config: &config.Store{Path: filepath.Join(t.TempDir(), "config.yaml")},
 		out:    &bytes.Buffer{},
 		errOut: &bytes.Buffer{},
 	}
@@ -198,6 +200,7 @@ func newLoginFixtureAS(t *testing.T, as *loginAS) *loginFixture {
 // oauth.Headless does not short-circuit the flow on a headless CI runner.
 func (f *loginFixture) run() error {
 	return runBrowserLogin(f.cmd, func() (*cred.Store, error) { return f.store, nil },
+		func() (*config.Store, error) { return f.config, nil },
 		func(k string) string {
 			if k == "DISPLAY" {
 				return ":0"

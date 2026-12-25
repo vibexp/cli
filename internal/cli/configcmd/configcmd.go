@@ -61,6 +61,9 @@ func newSetContext(resolve StoreResolver) *cobra.Command {
 				ctx = *existing
 			}
 			if cmd.Flags().Changed("base-url") {
+				if ctx.BaseURL != baseURL {
+					ctx.Organization = "" // it was the other server's
+				}
 				ctx.BaseURL = baseURL
 			}
 			if cmd.Flags().Changed("team") {
@@ -123,14 +126,14 @@ func newGetContexts(resolve StoreResolver) *cobra.Command {
 				return err
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 3, ' ', 0)
-			fmt.Fprintln(w, "CURRENT\tNAME\tBASE URL\tTEAM\tPROJECT")
+			fmt.Fprintln(w, "CURRENT\tNAME\tBASE URL\tTEAM\tPROJECT\tORGANIZATION")
 			for _, c := range file.Contexts {
 				marker := ""
 				if c.Name == file.CurrentContext {
 					marker = "*"
 				}
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
-					marker, c.Name, c.BaseURL, c.DefaultTeam, c.DefaultProject)
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
+					marker, c.Name, c.BaseURL, c.DefaultTeam, c.DefaultProject, c.Organization)
 			}
 			return w.Flush()
 		},

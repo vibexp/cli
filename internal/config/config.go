@@ -21,6 +21,10 @@ type Context struct {
 	BaseURL        string `koanf:"base_url" yaml:"base_url"`
 	DefaultTeam    string `koanf:"team" yaml:"team,omitempty"`
 	DefaultProject string `koanf:"project" yaml:"project,omitempty"`
+	// Organization is the name of the organization the context's credential is
+	// bound to, as the server last reported it. It is only shown, never sent:
+	// login and `auth status` refresh it, and logout clears it.
+	Organization string `koanf:"organization" yaml:"organization,omitempty"`
 }
 
 // File is the on-disk config document.

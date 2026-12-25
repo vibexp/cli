@@ -85,7 +85,7 @@ vibexp auth login
 vibexp auth login --with-api-key
 printf '%s' "$MY_KEY" | vibexp auth login --with-api-key
 
-vibexp auth status     # method + identity + credential fingerprint (never the secret)
+vibexp auth status     # method + identity + organization + credential fingerprint (never the secret)
 vibexp auth logout     # remove the active context's stored credential
 ```
 
@@ -126,6 +126,12 @@ vibexp auth status
 
 An invalid or expired key exits `4` with the server's error detail (and request
 id). The full secret never appears in `auth status`, logs, or error messages.
+
+An API key or a browser login belongs to **one organization** and reaches only
+that organization's teams. `vibexp whoami`, `vibexp auth status` and
+`vibexp config get-contexts` show which one. Contexts created with an older CLI
+keep working; run `vibexp auth status` once to fill in their organization in
+`get-contexts`. To work in several organizations, use one context for each.
 
 ### Global flags
 

@@ -185,7 +185,7 @@ func newRoot(opts Options) (*cobra.Command, *rootState) {
 	}
 
 	root.AddCommand(configcmd.New(storeResolver, getenv))
-	root.AddCommand(authcmd.New(credResolver, getenv))
+	root.AddCommand(authcmd.New(credResolver, storeResolver, getenv))
 	root.AddCommand(apicmd.New(credResolver, getenv))
 	root.AddCommand(usercmd.NewWhoami(resource.CredResolver(credResolver), getenv))
 	root.AddCommand(teamcmd.New(resource.CredResolver(credResolver), getenv))
