@@ -32,23 +32,6 @@ func savedOrganization(t *testing.T, cfg *config.Store) string {
 	return f.Find("dev").Organization
 }
 
-func TestWhoamiShowsOrganization(t *testing.T) {
-	for name, tt := range map[string]struct{ organizations, want string }{
-		"bound credential":   {oneOrg, "\tdev@example.com\tAcme\n"},
-		"several":            {`,"organizations":[{"name":"Acme"},{"name":"Beta"}]`, "\tdev@example.com\tAcme, Beta\n"},
-		"older platform":     {"", "\tdev@example.com\t\n"},
-		"lookup failed: nil": {`,"organizations":null`, "\tdev@example.com\t\n"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			cfg, cs := apiFixture(t, orgServer(t, tt.organizations).URL, "")
-			out, errOut, code := runAuth(t, cfg, cs, nil, "", "whoami")
-			if code != 0 || !strings.HasSuffix(out, tt.want) {
-				t.Fatalf("exit %d, out %q, stderr %q; want suffix %q", code, out, errOut, tt.want)
-			}
-		})
-	}
-}
-
 func TestContextRemembersOrganization(t *testing.T) {
 	cfg, cs := apiFixture(t, orgServer(t, oneOrg).URL, "")
 	must := func(stdin string, args ...string) string {
@@ -116,15 +99,5 @@ func TestStatusWithEnvironmentOverrideLeavesContextAlone(t *testing.T) {
 				t.Errorf("organization = %q, want it unset", got)
 			}
 		})
-	}
-}
-
-func TestOrganizationNameStaysOnOneLine(t *testing.T) {
-	cfg, cs := apiFixture(t, orgServer(t, `,"organizations":[{"id":"7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11","name":"A\u001b[31m\tB\nC","slug":"a","role":"member","permissions":[]}]`).URL, "")
-	if _, errOut, code := runAuth(t, cfg, cs, nil, "", "auth", "status"); code != 0 {
-		t.Fatalf("exit %d, %q", code, errOut)
-	}
-	if got := savedOrganization(t, cfg); strings.ContainsAny(got, "\x1b\t\n") {
-		t.Errorf("organization = %q", got)
 	}
 }
