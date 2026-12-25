@@ -9,7 +9,8 @@ import (
 	"github.com/vibexp/cli/internal/output"
 )
 
-// NewWhoami builds the `whoami` command: the authenticated user's identity.
+// NewWhoami builds the `whoami` command: the authenticated user's identity and
+// the organization the credential is bound to.
 func NewWhoami(resolve resource.CredResolver, getenv config.Getenv) *cobra.Command {
 	return &cobra.Command{
 		Use:   "whoami",
@@ -22,6 +23,9 @@ func NewWhoami(resolve resource.CredResolver, getenv config.Getenv) *cobra.Comma
 					{Header: "ID", Path: ".id"},
 					{Header: "NAME", Path: ".name"},
 					{Header: "EMAIL", Path: ".email"},
+					// The server lists only the organization the credential is
+					// bound to. Absent before platform v0.21.0.
+					{Header: "ORGANIZATION", Path: `[.organizations[]?.name] | join(", ")`},
 				},
 			}
 			return resource.GetItem(cmd, resolve, getenv, "/api/v1/auth/me", spec)

@@ -156,7 +156,10 @@ handed to commands via `context.Context` (`cli.RuntimeFrom(ctx)`).
 ## Config store
 
 Named contexts live in `~/.vibexp/config.yaml` (dir `0700`, file `0600`, atomic
-temp-file + rename writes). A context is `{name, base_url, team, project}`.
+temp-file + rename writes). A context is `{name, base_url, team, project,
+organization}`. `organization` is the display name of the organization the
+credential is bound to: login and `auth status` write it, logout clears it, and
+only `config get-contexts` reads it.
 Credentials are **never** stored here — a separate `credentials.json` (issue #4)
 holds those.
 

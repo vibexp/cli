@@ -10,7 +10,7 @@ require (
 	github.com/knadh/koanf/providers/rawbytes v1.0.0
 	github.com/knadh/koanf/v2 v2.1.2
 	github.com/spf13/cobra v1.8.1
-	github.com/vibexp/api-client-go v0.135.0
+	github.com/vibexp/api-client-go v0.157.0
 	golang.org/x/mod v0.21.0
 	golang.org/x/term v0.34.0
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1

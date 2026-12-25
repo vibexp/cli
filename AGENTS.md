@@ -49,7 +49,8 @@ anything; go to the code for detail, not to issue bodies.
   everything else. `vibexp --help` is the authoritative surface.
 - **Contexts:** multi-context (kubectl-style) in `~/.vibexp/config.yaml`; credentials
   separately in `~/.vibexp/credentials.json` (0600, atomic writes). Precedence everywhere:
-  flag > env > active context.
+  flag > env > active context. A credential is bound to one organization; `/auth/me`
+  lists only that one, and the context keeps its name for display (`get-contexts`).
 - **Auth:** API key primary (`VIBEXP_API_KEY`; server reserves `acli-`/`vxk_` bearer
   prefixes) + interactive OAuth 2.1 PKCE (`vibexp auth login`): RFC 8414 discovery →
   RFC 7591 dynamic client registration (public client, loopback

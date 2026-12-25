@@ -25,15 +25,15 @@ import (
 type StoreResolver func() (*cred.Store, error)
 
 // New builds the `auth` command group.
-func New(resolve StoreResolver, getenv config.Getenv) *cobra.Command {
+func New(resolve StoreResolver, resolveConfig ConfigResolver, getenv config.Getenv) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "auth",
 		Short: "Authenticate the CLI and inspect auth state",
 	}
 	cmd.AddCommand(
-		newLogin(resolve, getenv),
-		newStatus(resolve, getenv),
-		newLogout(resolve),
+		newLogin(resolve, resolveConfig, getenv),
+		newStatus(resolve, resolveConfig, getenv),
+		newLogout(resolve, resolveConfig),
 	)
 	return cmd
 }

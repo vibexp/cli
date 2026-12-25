@@ -16,7 +16,7 @@ import (
 	"github.com/vibexp/cli/internal/logging"
 )
 
-func newLogin(resolve StoreResolver, getenv config.Getenv) *cobra.Command {
+func newLogin(resolve StoreResolver, resolveConfig ConfigResolver, getenv config.Getenv) *cobra.Command {
 	var withAPIKey bool
 	var scopes []string
 	cmd := &cobra.Command{
@@ -31,9 +31,9 @@ func newLogin(resolve StoreResolver, getenv config.Getenv) *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if withAPIKey {
-				return runAPIKeyLogin(cmd, resolve)
+				return runAPIKeyLogin(cmd, resolve, resolveConfig)
 			}
-			return runBrowserLogin(cmd, resolve, getenv, scopes)
+			return runBrowserLogin(cmd, resolve, resolveConfig, getenv, scopes)
 		},
 	}
 	cmd.Flags().BoolVar(&withAPIKey, "with-api-key", false, "authenticate with an API key (read from prompt or stdin) instead of the browser")
@@ -42,7 +42,7 @@ func newLogin(resolve StoreResolver, getenv config.Getenv) *cobra.Command {
 }
 
 // runAPIKeyLogin implements `auth login --with-api-key`.
-func runAPIKeyLogin(cmd *cobra.Command, resolve StoreResolver) error {
+func runAPIKeyLogin(cmd *cobra.Command, resolve StoreResolver, resolveConfig ConfigResolver) error {
 	ctx := cmd.Context()
 	rt, err := requireRuntime(ctx)
 	if err != nil {
@@ -79,7 +79,7 @@ func runAPIKeyLogin(cmd *cobra.Command, resolve StoreResolver) error {
 		return exitcode.New(exitcode.RuntimeErr, err)
 	}
 
-	cmd.PrintErrf("Logged in to context %q as %s <%s>.\n", contextName, user.Name, string(user.Email))
+	reportLogin(cmd, resolveConfig, rt, user, "")
 	return nil
 }
 
