@@ -32,7 +32,7 @@ func newLogout(resolve StoreResolver, resolveConfig ConfigResolver) *cobra.Comma
 				cmd.PrintErrf("No stored credentials for context %q.\n", contextName)
 				return nil
 			}
-			rememberOrganization(cmd, resolveConfig, contextName, "", "")
+			rememberOrganization(cmd, resolveConfig, contextName, "", organizationInfo{})
 			cmd.PrintErrf("Logged out of context %q.\n", contextName)
 			return nil
 		},

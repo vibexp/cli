@@ -62,13 +62,13 @@ func newStatus(resolve StoreResolver, resolveConfig ConfigResolver, getenv confi
 			fmt.Fprintf(out, "Credential: %s\n", cred.Fingerprint(bearer))
 			fmt.Fprintf(out, "User:       %s <%s>\n", user.Name, string(user.Email))
 			fmt.Fprintf(out, "User ID:    %s\n", user.Id)
-			label := organizationLabel(user)
-			if label != "" {
-				fmt.Fprintf(out, "Organization: %s\n", label)
+			org := boundOrganization(user)
+			if org.Name != "" {
+				fmt.Fprintf(out, "Organization: %s\n", org.Name)
 			}
 			// A key from the environment is not the context's own credential.
 			if resolved.Source == cred.SourceStored {
-				rememberOrganization(cmd, resolveConfig, rt.ContextName, baseURL, label)
+				rememberOrganization(cmd, resolveConfig, rt.ContextName, baseURL, org)
 			}
 			return nil
 		},

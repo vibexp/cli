@@ -108,12 +108,12 @@ func runBrowserLogin(cmd *cobra.Command, resolve StoreResolver, resolveConfig Co
 		return err
 	}
 
-	if err := persistToken(store, contextName, clientID, token); err != nil {
+	plan := planLoginContext(cmd, resolveConfig, getenv, rt, user)
+	if err := persistToken(store, plan.targetContext, clientID, token); err != nil {
 		return err
 	}
 
-	reportLogin(cmd, resolveConfig, rt, user, " (browser)")
-	return nil
+	return commitAndReportLogin(cmd, resolveConfig, rt, plan, user, " (browser)")
 }
 
 // discoverAuthServer runs RFC 8414 discovery and resolves the RFC 8707

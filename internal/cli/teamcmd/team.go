@@ -3,6 +3,8 @@
 package teamcmd
 
 import (
+	"net/url"
+
 	"github.com/spf13/cobra"
 
 	"github.com/vibexp/cli/internal/api"
@@ -26,7 +28,12 @@ func New(resolve resource.CredResolver, getenv config.Getenv) *cobra.Command {
 
 func newList(resolve resource.CredResolver, getenv config.Getenv) *cobra.Command {
 	return resource.NewListCommand(resolve, getenv, "List teams you are a member of", resource.ListConfig{
-		PathFor: func(_ *config.Runtime) (string, error) { return "/api/v1/teams", nil },
+		PathFor: func(rt *config.Runtime) (string, error) {
+			if rt.OrganizationID != "" {
+				return "/api/v1/teams?organization_id=" + url.QueryEscape(rt.OrganizationID), nil
+			}
+			return "/api/v1/teams", nil
+		},
 		// listTeams takes only page/page_size: it ignores limit and has no
 		// offset.
 		PageSizeParam: "page_size",

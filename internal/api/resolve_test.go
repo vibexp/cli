@@ -145,6 +145,26 @@ func TestTeamSlugResolvesOnceAcrossPages(t *testing.T) {
 	}
 }
 
+func TestTeamSlugScopesToOrganizationID(t *testing.T) {
+	const orgID = "7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11"
+	var gotOrg string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotOrg = r.URL.Query().Get("organization_id")
+		_, _ = w.Write([]byte(`{"teams":[{"id":"` + slugTeamID + `","slug":"acme"}],"total_count":1,"page":1,"page_size":100}`))
+	}))
+	defer srv.Close()
+
+	rt := slugRuntime(t, srv, "acme", "")
+	rt.OrganizationID = orgID
+	got, err := Team(rt)
+	if err != nil || got != slugTeamID {
+		t.Fatalf("Team = %q, %v", got, err)
+	}
+	if gotOrg != orgID {
+		t.Errorf("organization_id query = %q, want %q", gotOrg, orgID)
+	}
+}
+
 func TestTeamSlugNotFoundIsUsageError(t *testing.T) {
 	var requests int
 	srv := slugServer(t, &requests)

@@ -22,9 +22,13 @@ type Context struct {
 	DefaultTeam    string `koanf:"team" yaml:"team,omitempty"`
 	DefaultProject string `koanf:"project" yaml:"project,omitempty"`
 	// Organization is the name of the organization the context's credential is
-	// bound to, as the server last reported it. It is only shown, never sent:
+	// bound to, as the server last reported it. It is shown in `get-contexts`;
 	// login and `auth status` refresh it, and logout clears it.
 	Organization string `koanf:"organization" yaml:"organization,omitempty"`
+	// OrganizationID is the UUID of the organization the context's credential
+	// is bound to, used to scope team listings and detect cross-organization
+	// logins (#130).
+	OrganizationID string `koanf:"organization_id" yaml:"organization_id,omitempty"`
 }
 
 // File is the on-disk config document.

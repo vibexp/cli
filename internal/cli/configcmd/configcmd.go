@@ -62,7 +62,8 @@ func newSetContext(resolve StoreResolver) *cobra.Command {
 			}
 			if cmd.Flags().Changed("base-url") {
 				if ctx.BaseURL != baseURL {
-					ctx.Organization = "" // it was the other server's
+					ctx.Organization = ""   // it was the other server's
+					ctx.OrganizationID = "" // it was the other server's
 				}
 				ctx.BaseURL = baseURL
 			}
