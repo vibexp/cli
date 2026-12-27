@@ -153,3 +153,33 @@ func TestResolveContextSelectionPrecedence(t *testing.T) {
 		t.Errorf("env context should win over current: got %+v", rt)
 	}
 }
+
+func TestResolveOrganizationIDFollowsBaseURL(t *testing.T) {
+	const orgID = "7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11"
+	f := &File{
+		CurrentContext: "dev",
+		Contexts: []Context{{
+			Name:           "dev",
+			BaseURL:        "https://own.example",
+			Organization:   "Acme",
+			OrganizationID: orgID,
+		}},
+	}
+	if rt := f.Resolve(Overrides{}, nil); rt.OrganizationID != orgID {
+		t.Errorf("OrganizationID = %q, want %q", rt.OrganizationID, orgID)
+	}
+	// Overriding the base URL to another server must drop the context's org ID.
+	if rt := f.Resolve(Overrides{BaseURL: "https://other.example"}, nil); rt.OrganizationID != "" {
+		t.Errorf("with --base-url override: OrganizationID = %q, want empty", rt.OrganizationID)
+	}
+	// Same base URL via env still matches the context's server.
+	env := func(k string) string {
+		if k == EnvBaseURL {
+			return "https://own.example"
+		}
+		return ""
+	}
+	if rt := f.Resolve(Overrides{}, env); rt.OrganizationID != orgID {
+		t.Errorf("with matching env base URL: OrganizationID = %q, want %q", rt.OrganizationID, orgID)
+	}
+}

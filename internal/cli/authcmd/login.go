@@ -31,7 +31,7 @@ func newLogin(resolve StoreResolver, resolveConfig ConfigResolver, getenv config
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if withAPIKey {
-				return runAPIKeyLogin(cmd, resolve, resolveConfig)
+				return runAPIKeyLogin(cmd, resolve, resolveConfig, getenv)
 			}
 			return runBrowserLogin(cmd, resolve, resolveConfig, getenv, scopes)
 		},
@@ -42,14 +42,13 @@ func newLogin(resolve StoreResolver, resolveConfig ConfigResolver, getenv config
 }
 
 // runAPIKeyLogin implements `auth login --with-api-key`.
-func runAPIKeyLogin(cmd *cobra.Command, resolve StoreResolver, resolveConfig ConfigResolver) error {
+func runAPIKeyLogin(cmd *cobra.Command, resolve StoreResolver, resolveConfig ConfigResolver, getenv config.Getenv) error {
 	ctx := cmd.Context()
 	rt, err := requireRuntime(ctx)
 	if err != nil {
 		return err
 	}
-	contextName, err := requireContextName(rt)
-	if err != nil {
+	if _, err := requireContextName(rt); err != nil {
 		return err
 	}
 	baseURL, err := requireBaseURL(rt)
@@ -71,15 +70,17 @@ func runAPIKeyLogin(cmd *cobra.Command, resolve StoreResolver, resolveConfig Con
 		return err
 	}
 
+	targetContext, switched, created := resolveLoginContext(cmd, resolveConfig, getenv, rt, user)
+
 	store, err := resolve()
 	if err != nil {
 		return exitcode.New(exitcode.RuntimeErr, err)
 	}
-	if err := store.Save(contextName, cred.Entry{Type: cred.TypeAPIKey, APIKey: key}); err != nil {
+	if err := store.Save(targetContext, cred.Entry{Type: cred.TypeAPIKey, APIKey: key}); err != nil {
 		return exitcode.New(exitcode.RuntimeErr, err)
 	}
 
-	reportLogin(cmd, resolveConfig, rt, user, "")
+	reportLogin(cmd, resolveConfig, rt, targetContext, switched, created, user, "")
 	return nil
 }
 

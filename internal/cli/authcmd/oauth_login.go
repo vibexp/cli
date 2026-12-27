@@ -108,11 +108,12 @@ func runBrowserLogin(cmd *cobra.Command, resolve StoreResolver, resolveConfig Co
 		return err
 	}
 
-	if err := persistToken(store, contextName, clientID, token); err != nil {
+	targetContext, switched, created := resolveLoginContext(cmd, resolveConfig, getenv, rt, user)
+	if err := persistToken(store, targetContext, clientID, token); err != nil {
 		return err
 	}
 
-	reportLogin(cmd, resolveConfig, rt, user, " (browser)")
+	reportLogin(cmd, resolveConfig, rt, targetContext, switched, created, user, " (browser)")
 	return nil
 }
 

@@ -70,13 +70,18 @@ func (f *orgFixture) run(t *testing.T, stdin string, args ...string) string {
 	return out.String()
 }
 
-func (f *orgFixture) saved(t *testing.T) string {
+func (f *orgFixture) savedContext(t *testing.T, name string) *config.Context {
 	t.Helper()
 	file, err := f.config.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return file.Find("dev").Organization
+	return file.Find(name)
+}
+
+func (f *orgFixture) saved(t *testing.T) string {
+	t.Helper()
+	return f.savedContext(t, "dev").Organization
 }
 
 func organizationsJSON(names ...string) string {
@@ -95,23 +100,135 @@ func TestOrganizationFollowsTheCredential(t *testing.T) {
 	if out := f.run(t, "", "status"); !strings.Contains(out, "Organization: Acme") {
 		t.Errorf("status = %q", out)
 	}
-	if got := f.saved(t); got != "Acme" {
-		t.Errorf("after status: %q", got)
+	if c := f.savedContext(t, "dev"); c.Organization != "Acme" || c.OrganizationID != "7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11" {
+		t.Errorf("after status: %+v", c)
 	}
 	if e, _ := f.creds.Get("dev"); e == nil || e.APIKey != orgTestKey {
 		t.Errorf("status changed the credential: %+v", e)
 	}
 
 	f.run(t, "", "logout")
-	if got := f.saved(t); got != "" {
-		t.Errorf("after logout: %q", got)
+	if c := f.savedContext(t, "dev"); c.Organization != "" || c.OrganizationID != "" {
+		t.Errorf("after logout: %+v", c)
 	}
 
 	if out := f.run(t, orgTestKey+"\n", "login", "--with-api-key"); !strings.Contains(out, "Organization: Acme") {
 		t.Errorf("login = %q", out)
 	}
-	if got := f.saved(t); got != "Acme" {
-		t.Errorf("after login: %q", got)
+	if c := f.savedContext(t, "dev"); c.Organization != "Acme" || c.OrganizationID != "7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11" {
+		t.Errorf("after login: %+v", c)
+	}
+}
+
+// Logging in to a second organization on the same server creates a second
+// context (preserving the first organization's credentials and setting the new
+// context's default team from organizations[].default_team_id) and switches
+// current_context to it. Re-logging into an organization that already has a
+// context reuses and switches to that context.
+func TestLoginSecondOrganizationCreatesAndReusesContext(t *testing.T) {
+	const (
+		acmeID   = "11111111-1111-4111-8111-111111111111"
+		betaID   = "22222222-2222-4222-8222-222222222222"
+		betaTeam = "33333333-3333-4333-8333-333333333333"
+		acmeKey  = "vxk_acme_key_123456"
+		betaKey  = "vxk_beta_key_654321"
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Header.Get("Authorization") == "Bearer "+betaKey {
+			_, _ = w.Write([]byte(`{"id":"u-1","email":"dev@example.com","name":"Dev User","organizations":[{"id":"` + betaID + `","name":"Beta","slug":"beta","role":"member","permissions":[],"default_team_id":"` + betaTeam + `"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"u-1","email":"dev@example.com","name":"Dev User","organizations":[{"id":"` + acmeID + `","name":"Acme","slug":"acme","role":"member","permissions":[]}]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	dir := t.TempDir()
+	cfg := &config.Store{Path: filepath.Join(dir, "config.yaml")}
+	creds := &cred.Store{Path: filepath.Join(dir, "credentials.json")}
+	if err := cfg.Save(&config.File{
+		CurrentContext: "dev",
+		Contexts: []config.Context{{
+			Name:           "dev",
+			BaseURL:        srv.URL,
+			Organization:   "Acme",
+			OrganizationID: acmeID,
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := creds.Save("dev", cred.Entry{Type: cred.TypeAPIKey, APIKey: acmeKey}); err != nil {
+		t.Fatal(err)
+	}
+
+	runLogin := func(ctxName, key string, getenv config.Getenv) string {
+		t.Helper()
+		cmd := New(func() (*cred.Store, error) { return creds, nil },
+			func() (*config.Store, error) { return cfg, nil }, getenv)
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetIn(strings.NewReader(key + "\n"))
+		cmd.SetArgs([]string{"login", "--with-api-key"})
+		rt := config.Runtime{ContextName: ctxName, BaseURL: srv.URL, Timeout: 5 * time.Second}
+		if err := cmd.ExecuteContext(clictx.WithRuntime(context.Background(), &rt)); err != nil {
+			t.Fatalf("login: %v", err)
+		}
+		return out.String()
+	}
+
+	// 1. Logging into Beta from Acme's context creates dev-beta and switches to it.
+	out := runLogin("dev", betaKey, func(string) string { return "" })
+	if !strings.Contains(out, `Created and switched to context "dev-beta"`) {
+		t.Errorf("output = %q", out)
+	}
+	file, err := cfg.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.CurrentContext != "dev-beta" {
+		t.Errorf("CurrentContext = %q, want dev-beta", file.CurrentContext)
+	}
+	betaCtx := file.Find("dev-beta")
+	if betaCtx == nil || betaCtx.Organization != "Beta" || betaCtx.OrganizationID != betaID || betaCtx.DefaultTeam != betaTeam {
+		t.Errorf("dev-beta = %+v", betaCtx)
+	}
+	if e, _ := creds.Get("dev"); e == nil || e.APIKey != acmeKey {
+		t.Errorf("dev credential was clobbered: %+v", e)
+	}
+	if e, _ := creds.Get("dev-beta"); e == nil || e.APIKey != betaKey {
+		t.Errorf("dev-beta credential missing: %+v", e)
+	}
+
+	// 2. Logging back into Acme while active on dev-beta reuses dev instead of creating a third context.
+	out = runLogin("dev-beta", acmeKey, func(string) string { return "" })
+	if !strings.Contains(out, `Switched to context "dev"`) {
+		t.Errorf("output = %q", out)
+	}
+	file, err = cfg.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.CurrentContext != "dev" || len(file.Contexts) != 2 {
+		t.Errorf("expected reuse of dev (2 contexts), got current=%q len=%d", file.CurrentContext, len(file.Contexts))
+	}
+
+	// 3. When VIBEXP_CONTEXT pins the context, login stays on that context.
+	out = runLogin("dev", betaKey, func(k string) string {
+		if k == config.EnvContext {
+			return "dev"
+		}
+		return ""
+	})
+	if strings.Contains(out, "Created") || strings.Contains(out, "Switched") {
+		t.Errorf("pinned context should not switch: %q", out)
+	}
+	file, err = cfg.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := file.Find("dev").OrganizationID; got != betaID {
+		t.Errorf("pinned dev OrganizationID = %q, want %q", got, betaID)
 	}
 }
 

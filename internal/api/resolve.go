@@ -154,6 +154,9 @@ func (l *slugLookup) TeamID(slug string) (string, error) {
 			TotalCount int `json:"total_count"`
 		}
 		path := fmt.Sprintf("/api/v1/teams?page=%d&page_size=%d", page, teamPageSize)
+		if l.rt.OrganizationID != "" {
+			path += "&organization_id=" + url.QueryEscape(l.rt.OrganizationID)
+		}
 		if _, err := l.getJSON(path, &body); err != nil {
 			return "", err
 		}

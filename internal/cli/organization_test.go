@@ -101,3 +101,54 @@ func TestStatusWithEnvironmentOverrideLeavesContextAlone(t *testing.T) {
 		})
 	}
 }
+
+func TestTwoOrganizationsTwoContextsAndScopedTeamList(t *testing.T) {
+	const (
+		acmeID   = "11111111-1111-4111-8111-111111111111"
+		betaID   = "22222222-2222-4222-8222-222222222222"
+		betaTeam = "33333333-3333-4333-8333-333333333333"
+		betaKey  = "vxk_beta_e2e_key_999999"
+	)
+	var seenTeamOrgIDs []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/auth/me":
+			if r.Header.Get("Authorization") == "Bearer "+betaKey {
+				_, _ = w.Write([]byte(`{"id":"u-1","email":"dev@example.com","name":"Dev User","organizations":[{"id":"` + betaID + `","name":"Beta","slug":"beta","role":"member","permissions":[],"default_team_id":"` + betaTeam + `"}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"id":"u-1","email":"dev@example.com","name":"Dev User","organizations":[{"id":"` + acmeID + `","name":"Acme","slug":"acme","role":"member","permissions":[]}]}`))
+		case "/api/v1/teams":
+			seenTeamOrgIDs = append(seenTeamOrgIDs, r.URL.Query().Get("organization_id"))
+			_, _ = w.Write([]byte(`{"teams":[],"page":1,"page_size":20,"total_count":0}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	cfg, cs := apiFixture(t, srv.URL, "")
+	must := func(stdin string, args ...string) string {
+		t.Helper()
+		out, errOut, code := runAuth(t, cfg, cs, nil, stdin, args...)
+		if code != 0 {
+			t.Fatalf("%v: exit %d, %q", args, code, errOut)
+		}
+		return out + errOut
+	}
+
+	// Establish Acme on the initial context "dev".
+	must("", "auth", "status")
+	// Login with Beta's key creates and switches to "dev-beta".
+	must(betaKey+"\n", "auth", "login", "--with-api-key")
+	// team list on dev-beta passes Beta's organization_id.
+	must("", "team", "list", "--format", "json")
+	// Switch back to dev and list teams: passes Acme's organization_id.
+	must("", "config", "use-context", "dev")
+	must("", "team", "list", "--format", "json")
+
+	if len(seenTeamOrgIDs) != 2 || seenTeamOrgIDs[0] != betaID || seenTeamOrgIDs[1] != acmeID {
+		t.Errorf("team list organization_ids = %v, want [%s %s]", seenTeamOrgIDs, betaID, acmeID)
+	}
+}

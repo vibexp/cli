@@ -25,11 +25,12 @@ type Overrides struct {
 // Runtime is the fully-resolved effective configuration handed to commands.
 type Runtime struct {
 	// ContextName is the name of the active context (may be empty if none).
-	ContextName string
-	BaseURL     string
-	Team        string
-	Project     string
-	Timeout     time.Duration
+	ContextName    string
+	BaseURL        string
+	OrganizationID string
+	Team           string
+	Project        string
+	Timeout        time.Duration
 	// Format is the resolved output format (flag > env; empty = auto). JQ and
 	// IsTTY are populated by the CLI layer (flag-only / terminal detection).
 	Format string
@@ -79,12 +80,19 @@ func (f *File) Resolve(o Overrides, env Getenv) Runtime {
 		active = *c
 	}
 
+	baseURL := firstNonEmpty(o.BaseURL, env(EnvBaseURL), active.BaseURL)
+	orgID := ""
+	if baseURL == active.BaseURL {
+		orgID = active.OrganizationID
+	}
+
 	return Runtime{
-		ContextName: ctxName,
-		BaseURL:     firstNonEmpty(o.BaseURL, env(EnvBaseURL), active.BaseURL),
-		Team:        firstNonEmpty(o.Team, env(EnvTeam), active.DefaultTeam),
-		Project:     firstNonEmpty(o.Project, env(EnvProject), active.DefaultProject),
-		Format:      firstNonEmpty(o.Format, env(EnvFormat)),
-		Timeout:     o.Timeout,
+		ContextName:    ctxName,
+		BaseURL:        baseURL,
+		OrganizationID: orgID,
+		Team:           firstNonEmpty(o.Team, env(EnvTeam), active.DefaultTeam),
+		Project:        firstNonEmpty(o.Project, env(EnvProject), active.DefaultProject),
+		Format:         firstNonEmpty(o.Format, env(EnvFormat)),
+		Timeout:        o.Timeout,
 	}
 }

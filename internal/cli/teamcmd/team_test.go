@@ -91,6 +91,31 @@ func TestListShowsOrgColumnLast(t *testing.T) {
 	if !strings.Contains(out, orgID) {
 		t.Errorf("table output missing the organization id: %q", out)
 	}
+	if len(seen) != 1 || seen[0].query.Get("organization_id") != "" {
+		t.Errorf("without context org, query = %v, want no organization_id", seen[0].query)
+	}
+}
+
+func TestListScopesToContextOrganization(t *testing.T) {
+	var seen []request
+	srv := fakeServer(t, http.StatusOK, `{"teams":[{"id":"`+teamID+`","organization_id":"`+orgID+`","slug":"platform",`+
+		`"name":"Platform","member_count":3,"permissions":["member.add"]}],"page":1,"page_size":20,"total_count":1}`, &seen)
+	_, code, err := runTeam(t, srv, config.Runtime{Format: "json", OrganizationID: orgID}, "list", "--page", "2", "--limit", "10")
+	if code != 0 {
+		t.Fatalf("exit = %d, err = %v", code, err)
+	}
+	if len(seen) != 1 {
+		t.Fatalf("requests = %d, want 1", len(seen))
+	}
+	if got := seen[0].query.Get("organization_id"); got != orgID {
+		t.Errorf("organization_id = %q, want %q", got, orgID)
+	}
+	if got := seen[0].query.Get("page"); got != "2" {
+		t.Errorf("page = %q, want 2", got)
+	}
+	if got := seen[0].query.Get("page_size"); got != "10" {
+		t.Errorf("page_size = %q, want 10", got)
+	}
 }
 
 func TestAuditPathIsTeamScoped(t *testing.T) {

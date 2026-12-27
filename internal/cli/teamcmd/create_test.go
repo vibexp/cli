@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -37,6 +38,7 @@ func fakeEnv(key string) string {
 // request is what the fake server saw.
 type request struct {
 	method, path string
+	query        url.Values
 	body         map[string]any
 }
 
@@ -44,7 +46,7 @@ type request struct {
 func fakeServer(t *testing.T, status int, resp string, seen *[]request) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		req := request{method: r.Method, path: r.URL.Path}
+		req := request{method: r.Method, path: r.URL.Path, query: r.URL.Query()}
 		_ = json.NewDecoder(r.Body).Decode(&req.body)
 		*seen = append(*seen, req)
 		if status >= 400 {
