@@ -182,4 +182,14 @@ func TestResolveOrganizationIDFollowsBaseURL(t *testing.T) {
 	if rt := f.Resolve(Overrides{}, env); rt.OrganizationID != orgID {
 		t.Errorf("with matching env base URL: OrganizationID = %q, want %q", rt.OrganizationID, orgID)
 	}
+	// Overriding credentials with VIBEXP_API_KEY must drop the context's org ID.
+	keyEnv := func(k string) string {
+		if k == "VIBEXP_API_KEY" {
+			return "vxk_other_org_key"
+		}
+		return ""
+	}
+	if rt := f.Resolve(Overrides{}, keyEnv); rt.OrganizationID != "" {
+		t.Errorf("with VIBEXP_API_KEY override: OrganizationID = %q, want empty", rt.OrganizationID)
+	}
 }

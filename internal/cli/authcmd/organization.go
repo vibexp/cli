@@ -5,10 +5,12 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	vibexp "github.com/vibexp/api-client-go"
 
 	"github.com/vibexp/cli/internal/config"
+	"github.com/vibexp/cli/internal/exitcode"
 )
 
 // ConfigResolver returns the effective config store.
@@ -59,11 +61,13 @@ func boundOrganization(user *vibexp.CurrentUser) organizationInfo {
 	}
 	o := user.Organizations[0]
 	info := organizationInfo{
-		ID:   o.Id.String(),
 		Name: cleanOrgName(o.Name),
 		Slug: strings.TrimSpace(o.Slug),
 	}
-	if o.DefaultTeamId != nil {
+	if o.Id != uuid.Nil {
+		info.ID = o.Id.String()
+	}
+	if o.DefaultTeamId != nil && *o.DefaultTeamId != uuid.Nil {
 		info.DefaultTeamID = o.DefaultTeamId.String()
 	}
 	return info
@@ -177,30 +181,43 @@ func sanitizeContextPart(s string) string {
 	return strings.TrimRight(b.String(), "-")
 }
 
-// resolveLoginContext chooses which context should receive the new login's
-// credentials (#130). When the active context already belongs to a different
-// organization (and the caller did not explicitly target it with --context),
-// login creates a second context (or reuses an existing context for that
-// organization) and switches current_context to it so the first organization's
-// credentials stay intact.
-func resolveLoginContext(
+// loginPlan holds the in-memory context decision made before credentials are
+// written, so credentials are persisted before config.yaml is updated and a
+// config-save failure never falls back to overwriting another organization's
+// credential (#130).
+type loginPlan struct {
+	targetContext string
+	switched      bool
+	created       bool
+	org           organizationInfo
+	store         *config.Store
+	file          *config.File
+}
+
+// planLoginContext chooses which context should receive the new login's
+// credentials without writing config.yaml yet. When the active context already
+// belongs to a different organization (and the caller did not pin it via
+// --context or VIBEXP_CONTEXT), it prepares a second context (or reuses an
+// existing context for that organization) in memory.
+func planLoginContext(
 	cmd *cobra.Command, resolve ConfigResolver, getenv config.Getenv, rt *config.Runtime, user *vibexp.CurrentUser,
-) (targetContext string, switched, created bool) {
+) loginPlan {
 	org := boundOrganization(user)
+	plan := loginPlan{targetContext: rt.ContextName, org: org}
 	if contextExplicitlySet(cmd, getenv) || (org.ID == "" && org.Name == "") {
-		return rt.ContextName, false, false
+		return plan
 	}
 	store, err := resolve()
 	if err != nil {
-		return rt.ContextName, false, false
+		return plan
 	}
 	file, err := store.Load()
 	if err != nil {
-		return rt.ContextName, false, false
+		return plan
 	}
 	active := file.Find(rt.ContextName)
 	if active == nil || active.BaseURL != rt.BaseURL || !isDifferentOrganization(active, org) {
-		return rt.ContextName, false, false
+		return plan
 	}
 
 	// Reuse an existing context for the same server and organization if one exists.
@@ -215,15 +232,17 @@ func resolveLoginContext(
 				existing.DefaultTeam = org.DefaultTeamID
 			}
 			file.CurrentContext = existing.Name
-			if err := store.Save(file); err != nil {
-				cmd.PrintErrf("Warning: could not switch to context %q: %v\n", existing.Name, err)
-				return rt.ContextName, false, false
+			return loginPlan{
+				targetContext: existing.Name,
+				switched:      true,
+				org:           org,
+				store:         store,
+				file:          file,
 			}
-			return existing.Name, true, false
 		}
 	}
 
-	// Create a new context for the second organization and switch to it.
+	// Prepare a new context for the second organization and switch to it.
 	newName := uniqueContextName(file, rt.ContextName, org)
 	file.Upsert(config.Context{
 		Name:           newName,
@@ -233,29 +252,39 @@ func resolveLoginContext(
 		OrganizationID: org.ID,
 	})
 	file.CurrentContext = newName
-	if err := store.Save(file); err != nil {
-		cmd.PrintErrf("Warning: could not create context %q: %v\n", newName, err)
-		return rt.ContextName, false, false
+	return loginPlan{
+		targetContext: newName,
+		switched:      true,
+		created:       true,
+		org:           org,
+		store:         store,
+		file:          file,
 	}
-	return newName, true, true
 }
 
-// reportLogin records the credential's organization on the target context and
-// confirms the login on stderr.
-func reportLogin(
+// commitAndReportLogin persists any planned context creation/switch (failing
+// closed so a broken config never silently leaves an unreachable context) or
+// records the organization on the existing context, then confirms on stderr.
+func commitAndReportLogin(
 	cmd *cobra.Command, resolve ConfigResolver, rt *config.Runtime,
-	targetContext string, switched, created bool, user *vibexp.CurrentUser, method string,
-) {
-	org := boundOrganization(user)
-	rememberOrganization(cmd, resolve, targetContext, rt.BaseURL, org)
+	plan loginPlan, user *vibexp.CurrentUser, method string,
+) error {
+	if plan.switched || plan.created {
+		if err := plan.store.Save(plan.file); err != nil {
+			return exitcode.New(exitcode.RuntimeErr, fmt.Errorf("saving context %q: %w", plan.targetContext, err))
+		}
+	} else {
+		rememberOrganization(cmd, resolve, plan.targetContext, rt.BaseURL, plan.org)
+	}
 	switch {
-	case created:
-		cmd.PrintErrf("Created and switched to context %q for organization %q.\n", targetContext, org.Name)
-	case switched:
-		cmd.PrintErrf("Switched to context %q for organization %q.\n", targetContext, org.Name)
+	case plan.created:
+		cmd.PrintErrf("Created and switched to context %q for organization %q.\n", plan.targetContext, plan.org.Name)
+	case plan.switched:
+		cmd.PrintErrf("Switched to context %q for organization %q.\n", plan.targetContext, plan.org.Name)
 	}
-	cmd.PrintErrf("Logged in to context %q as %s <%s>%s.\n", targetContext, user.Name, string(user.Email), method)
-	if org.Name != "" {
-		cmd.PrintErrf("Organization: %s\n", org.Name)
+	cmd.PrintErrf("Logged in to context %q as %s <%s>%s.\n", plan.targetContext, user.Name, string(user.Email), method)
+	if plan.org.Name != "" {
+		cmd.PrintErrf("Organization: %s\n", plan.org.Name)
 	}
+	return nil
 }

@@ -50,7 +50,10 @@ anything; go to the code for detail, not to issue bodies.
 - **Contexts:** multi-context (kubectl-style) in `~/.vibexp/config.yaml`; credentials
   separately in `~/.vibexp/credentials.json` (0600, atomic writes). Precedence everywhere:
   flag > env > active context. A credential is bound to one organization; `/auth/me`
-  lists only that one, and the context keeps its name for display (`get-contexts`).
+  lists only that one, and the context records both its display name (`get-contexts`) and
+  `organization_id` (used to scope `team list` and team-slug resolution). Logging in to a
+  second organization on the same server creates (or reuses) a separate context and
+  switches to it so the first organization's credentials stay intact.
 - **Auth:** API key primary (`VIBEXP_API_KEY`; server reserves `acli-`/`vxk_` bearer
   prefixes) + interactive OAuth 2.1 PKCE (`vibexp auth login`): RFC 8414 discovery →
   RFC 7591 dynamic client registration (public client, loopback

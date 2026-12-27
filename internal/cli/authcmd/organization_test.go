@@ -6,10 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spf13/cobra"
+	vibexp "github.com/vibexp/api-client-go"
 
 	"github.com/vibexp/cli/internal/clictx"
 	"github.com/vibexp/cli/internal/config"
@@ -229,6 +233,126 @@ func TestLoginSecondOrganizationCreatesAndReusesContext(t *testing.T) {
 	}
 	if got := file.Find("dev").OrganizationID; got != betaID {
 		t.Errorf("pinned dev OrganizationID = %q, want %q", got, betaID)
+	}
+}
+
+func TestUniqueContextNameCollisionSuffix(t *testing.T) {
+	file := &config.File{
+		Contexts: []config.Context{
+			{Name: "dev"},
+			{Name: "dev-beta"},
+		},
+	}
+	if got := uniqueContextName(file, "dev", organizationInfo{Slug: "beta", Name: "Beta"}); got != "dev-beta-2" {
+		t.Errorf("uniqueContextName = %q, want dev-beta-2", got)
+	}
+}
+
+func TestBoundOrganizationIgnoresNilUUIDs(t *testing.T) {
+	user := &vibexp.CurrentUser{
+		Organizations: []vibexp.CurrentUserOrganization{
+			{Name: "Acme", Slug: "acme"},
+		},
+	}
+	got := boundOrganization(user)
+	if got.ID != "" || got.DefaultTeamID != "" || got.Name != "Acme" {
+		t.Errorf("boundOrganization(nil UUIDs) = %+v, want empty IDs and Name=Acme", got)
+	}
+}
+
+func TestLoginWithExplicitContextFlagOverwritesInPlace(t *testing.T) {
+	const (
+		acmeID = "11111111-1111-4111-8111-111111111111"
+		betaID = "22222222-2222-4222-8222-222222222222"
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"u-1","email":"dev@example.com","name":"Dev User","organizations":[{"id":"` + betaID + `","name":"Beta","slug":"beta","role":"member","permissions":[]}]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	dir := t.TempDir()
+	cfg := &config.Store{Path: filepath.Join(dir, "config.yaml")}
+	creds := &cred.Store{Path: filepath.Join(dir, "credentials.json")}
+	if err := cfg.Save(&config.File{
+		CurrentContext: "dev",
+		Contexts: []config.Context{{
+			Name: "dev", BaseURL: srv.URL, Organization: "Acme", OrganizationID: acmeID,
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	root := &cobra.Command{Use: "vibexp"}
+	root.PersistentFlags().String("context", "", "")
+	root.AddCommand(New(func() (*cred.Store, error) { return creds, nil },
+		func() (*config.Store, error) { return cfg, nil }, func(string) string { return "" }))
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetIn(strings.NewReader(orgTestKey + "\n"))
+	root.SetArgs([]string{"--context", "dev", "auth", "login", "--with-api-key"})
+	rt := config.Runtime{ContextName: "dev", BaseURL: srv.URL, Timeout: 5 * time.Second}
+	if err := root.ExecuteContext(clictx.WithRuntime(context.Background(), &rt)); err != nil {
+		t.Fatalf("login --context dev: %v", err)
+	}
+	file, err := cfg.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(file.Contexts) != 1 || file.Find("dev").OrganizationID != betaID {
+		t.Errorf("expected in-place update on dev, got %+v", file.Contexts)
+	}
+}
+
+func TestSecondOrgLoginConfigSaveErrorPreservesFirstOrgCredential(t *testing.T) {
+	const (
+		acmeID  = "11111111-1111-4111-8111-111111111111"
+		betaID  = "22222222-2222-4222-8222-222222222222"
+		acmeKey = "vxk_acme_preserve_123456"
+		betaKey = "vxk_beta_fail_654321"
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"u-1","email":"dev@example.com","name":"Dev User","organizations":[{"id":"` + betaID + `","name":"Beta","slug":"beta","role":"member","permissions":[]}]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	dir := t.TempDir()
+	cfgDir := filepath.Join(dir, "ro")
+	cfgPath := filepath.Join(cfgDir, "config.yaml")
+	cfg := &config.Store{Path: cfgPath}
+	creds := &cred.Store{Path: filepath.Join(dir, "credentials.json")}
+	if err := cfg.Save(&config.File{
+		CurrentContext: "dev",
+		Contexts: []config.Context{{
+			Name: "dev", BaseURL: srv.URL, Organization: "Acme", OrganizationID: acmeID,
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := creds.Save("dev", cred.Entry{Type: cred.TypeAPIKey, APIKey: acmeKey}); err != nil {
+		t.Fatal(err)
+	}
+	// Make config directory read-only so Save fails on temp-file creation.
+	if err := os.Chmod(cfgDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(cfgDir, 0o700) })
+
+	cmd := New(func() (*cred.Store, error) { return creds, nil },
+		func() (*config.Store, error) { return cfg, nil }, func(string) string { return "" })
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetIn(strings.NewReader(betaKey + "\n"))
+	cmd.SetArgs([]string{"login", "--with-api-key"})
+	rt := config.Runtime{ContextName: "dev", BaseURL: srv.URL, Timeout: 5 * time.Second}
+	if err := cmd.ExecuteContext(clictx.WithRuntime(context.Background(), &rt)); err == nil {
+		t.Fatal("expected error when saving second-org context fails")
+	}
+	if e, _ := creds.Get("dev"); e == nil || e.APIKey != acmeKey {
+		t.Errorf("Org A credential was clobbered on config save error: %+v", e)
 	}
 }
 

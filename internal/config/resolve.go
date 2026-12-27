@@ -1,6 +1,10 @@
 package config
 
-import "time"
+import (
+	"time"
+
+	"github.com/vibexp/cli/internal/cred"
+)
 
 // Environment variable names honored during resolution.
 const (
@@ -82,7 +86,7 @@ func (f *File) Resolve(o Overrides, env Getenv) Runtime {
 
 	baseURL := firstNonEmpty(o.BaseURL, env(EnvBaseURL), active.BaseURL)
 	orgID := ""
-	if baseURL == active.BaseURL {
+	if baseURL == active.BaseURL && env(cred.EnvAPIKey) == "" {
 		orgID = active.OrganizationID
 	}
 

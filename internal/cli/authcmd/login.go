@@ -70,18 +70,17 @@ func runAPIKeyLogin(cmd *cobra.Command, resolve StoreResolver, resolveConfig Con
 		return err
 	}
 
-	targetContext, switched, created := resolveLoginContext(cmd, resolveConfig, getenv, rt, user)
+	plan := planLoginContext(cmd, resolveConfig, getenv, rt, user)
 
 	store, err := resolve()
 	if err != nil {
 		return exitcode.New(exitcode.RuntimeErr, err)
 	}
-	if err := store.Save(targetContext, cred.Entry{Type: cred.TypeAPIKey, APIKey: key}); err != nil {
+	if err := store.Save(plan.targetContext, cred.Entry{Type: cred.TypeAPIKey, APIKey: key}); err != nil {
 		return exitcode.New(exitcode.RuntimeErr, err)
 	}
 
-	reportLogin(cmd, resolveConfig, rt, targetContext, switched, created, user, "")
-	return nil
+	return commitAndReportLogin(cmd, resolveConfig, rt, plan, user, "")
 }
 
 // readAPIKey reads the key from a hidden TTY prompt or, when stdin is piped,

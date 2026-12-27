@@ -46,6 +46,7 @@ type loginAS struct {
 	// back exactly the scope the request carried, omitting the member when it
 	// carried none.
 	grantOverride string
+	meOrgs        []map[string]any
 
 	mu        sync.Mutex
 	lastScope string // scope the most recent authorization request carried
@@ -97,10 +98,14 @@ func newLoginAS(t *testing.T, rejectScoped bool, meStatus int) *loginAS {
 			writeJSON(w, map[string]any{"title": "unauthorized", "detail": "token not accepted", "request_id": "req-1"})
 			return
 		}
-		writeJSON(w, map[string]any{
+		body := map[string]any{
 			"id": "u-1", "email": "dev@example.com", "name": "Dev User",
 			"created_at": "2026-01-01T00:00:00Z", "is_instance_admin": false, "onboarding_completed": true,
-		})
+		}
+		if len(as.meOrgs) > 0 {
+			body["organizations"] = as.meOrgs
+		}
+		writeJSON(w, body)
 	})
 
 	as.srv = httptest.NewServer(mux)
@@ -347,4 +352,52 @@ func TestRunBrowserLoginRetryRecordsAServerDefaultGrant(t *testing.T) {
 	if got := reusableClientID(f.store, fakeContext, []string{"mcp"}); got != fakeClientID {
 		t.Errorf("reusableClientID = %q, want %q — the client did get mcp, so reuse is correct", got, fakeClientID)
 	}
+}
+
+func TestRunBrowserLoginSecondOrganizationCreatesContext(t *testing.T) {
+	const (
+		acmeID   = "11111111-1111-4111-8111-111111111111"
+		betaID   = "22222222-2222-4222-8222-222222222222"
+		betaTeam = "33333333-3333-4333-8333-333333333333"
+	)
+	as := newLoginAS(t, false, http.StatusOK)
+	as.meOrgs = []map[string]any{{
+		"id": betaID, "name": "Beta", "slug": "beta", "role": "member",
+		"permissions": []string{}, "default_team_id": betaTeam,
+	}}
+	f := newLoginFixtureAS(t, as)
+	if err := f.config.Save(&config.File{
+		CurrentContext: fakeContext,
+		Contexts: []config.Context{{
+			Name: fakeContext, BaseURL: as.srv.URL, Organization: "Acme", OrganizationID: acmeID,
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.Save(fakeContext, cred.Entry{Type: cred.TypeAPIKey, APIKey: "vxk_acme_existing"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.run(); err != nil {
+		t.Fatalf("runBrowserLogin: %v", err)
+	}
+
+	file, err := f.config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.CurrentContext != "dev-beta" {
+		t.Errorf("CurrentContext = %q, want dev-beta", file.CurrentContext)
+	}
+	betaCtx := file.Find("dev-beta")
+	if betaCtx == nil || betaCtx.OrganizationID != betaID || betaCtx.DefaultTeam != betaTeam {
+		t.Errorf("dev-beta = %+v", betaCtx)
+	}
+	if e, _ := f.store.Get(fakeContext); e == nil || e.APIKey != "vxk_acme_existing" {
+		t.Errorf("existing Acme credential was clobbered: %+v", e)
+	}
+	if e, _ := f.store.Get("dev-beta"); e == nil || e.Type != cred.TypeOAuth || e.AccessToken != fakeAccess {
+		t.Errorf("dev-beta OAuth credential = %+v", e)
+	}
+	assertStdoutEmpty(t, f, `Created and switched to context "dev-beta"`, "Logged in to context")
 }
